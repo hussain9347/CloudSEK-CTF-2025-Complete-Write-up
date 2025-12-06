@@ -1,0 +1,146 @@
+CloudSEK  CTF 2025 – Complete Write-up 
+
+Hey Hackers 👋
+
+CTFs are not just about tools. They reward pattern recognition, automation, and connecting clues across systems.
+In the CloudSEK Research CTF 2025, I solved all four challenges (4/4) and learned a lot along the way.
+The fun part wasn’t the flags; it was discovering how each challenge highlighted a real-world security issue.
+
+Below is my structured write-up of each challenge.
+
+1. Nitro — Automation or Nothing
+
+Category: Scripting
+
+Nitro was a speed challenge. The server generated a random string via /task and required a processed value back at /submit, all within an extremely short time window.
+
+✔ What was required
+
+Fetch the random string
+
+Reverse it
+
+Base64-encode it
+
+Format as: CSK__{payload}__2025
+
+Submit instantly
+
+✔ How I solved it
+
+I wrote a Python script using requests and regex. The POST field name changed every attempt, so the script had to detect it dynamically.
+
+match_str = re.search(r"Here is the input string:\s*([a-zA-Z0-9]+)", content)
+raw_str = match_str.group(1)
+
+
+The bot reversed, encoded, formatted, and submitted the payload faster than the timer.
+
+✔ Lessons learned
+
+Time-sensitive tasks must be automated.
+
+Knowing how to parse changing HTML structures is crucial for scripting.
+
+2. Bad Feedback — 
+Category: Web Exploitation (XXE)
+
+The Feedback form constructed XML on the client side. That immediately suggested possible XML External Entity (XXE) exploitation.
+
+✔ Approach
+
+Using Burp Suite, I intercepted the XML request and injected an XXE payload to read files from the backend.
+
+✔ Payload Used
+<!DOCTYPE foo [
+    <!ELEMENT foo ANY >
+    <!ENTITY xxe SYSTEM "file:///flag.txt">
+]>
+<feedback>
+    <name>&xxe;</name>
+    <message>Pwned</message>
+</feedback>
+
+
+The server responded with the contents of flag.txt.
+
+✔ Lessons learned
+
+Never rely on client-side XML construction.
+
+Always disable external entity resolution in XML parsers.
+
+3. Triangle — 
+
+Category: Web
+
+A login system required a username, password, and 3-step OTP.
+A leaked .bak file exposed the backend OTP comparison:
+
+if (self::oath_hotp($binarySeed, $ts) == $key) { ... }
+
+
+A loose == comparison instead of strict === made the authentication bypassable.
+
+✔ Exploitation
+
+In PHP:
+
+"123456" == true → true  
+false == "0"     → true
+
+
+Since the API accepted JSON, I simply sent boolean values:
+
+{
+    "username": "admin",
+    "password": "admin",
+    "otp1": true,
+    "otp2": true,
+    "otp3": true
+}
+
+
+PHP type juggling validated all OTP checks.
+
+✔ Lessons learned
+
+PHP’s loose comparisons are dangerous.
+
+Always use === when validating secrets or tokens.
+
+4. Ticket — 
+
+Category: Mobile + Web
+
+This challenge required using information from the mobile app to compromise the web application.
+
+✔ Step 1: Mobile OSINT
+
+Searching the Android app (com.strikebank.netbanking) on BeVigil revealed a Base64-encoded JWT secret inside strings.xml:
+
+c3RyIWszYjRua0AxMDA5JXN1cDNyIXMzY3IzNw==
+
+
+Decoded:
+
+str!k3b4nk@1009%sup3r!s3cr37
+
+✔ Step 2: Token Forgery
+
+The web portal used JWTs (HS256).
+With the secret key exposed, I forged a new token and changed the username claim to admin.
+
+✔ Result
+
+Injecting the forged JWT cookie granted access to the Admin Dashboard and revealed the final flag.
+
+✔ Lessons learned
+
+Hardcoding secrets in mobile apps is dangerous.
+
+If mobile and web apps share secrets, one vulnerability can compromise the entire ecosystem.
+
+⭐ Final Thoughts
+
+This CTF demonstrated how small weaknesses—XML misconfigurations, type juggling, insecure JWT handling, or timing constraints—can lead to full system compromise when chained correctly.
